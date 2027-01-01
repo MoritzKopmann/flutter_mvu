@@ -1,3 +1,9 @@
+## 1.2.1
+- Fix: cancel global event subscription on `ModelController.dispose` to prevent callbacks after disposal
+- Fix: guard `triggerEvent` and `notifyListeners` against use-after-dispose in `ModelController`
+- Fix: prevent double-close in `BroadcastStream.dispose`
+- Docs: clarify lifecycle ownership in `ModelProvider` external-controller constructor
+
 ## 1.2.0
 - add `mountEvents` and `unmountEvents` parameters to `ModelProvider` for triggering events on view mount/unmount
 - README: document the new lifecycle parameters and add a usage example

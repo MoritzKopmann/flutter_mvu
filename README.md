@@ -22,7 +22,7 @@ A minimal, Elm-inspired Model-View-Update (MVU) state management library for Flu
    dependencies:
      flutter:
        sdk: flutter
-     flutter_mvu: ^1.2.0
+     flutter_mvu: ^1.2.1
    ```
 2. Fetch packages:
    ```bash

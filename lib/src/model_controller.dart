@@ -13,6 +13,8 @@ class ModelController<T extends Object> {
 
   final _events = ModelEventStream<T>();
   final _stateStream = BroadcastStream<T>();
+  StreamSubscription<GlobalEvent>? _globalEventSubscription;
+  bool _isDisposed = false;
 
   ModelController(this._model,
       {List<Event<T>> initialEvents = const [],
@@ -23,14 +25,23 @@ class ModelController<T extends Object> {
       triggerEvent(event);
     }
     if (globalEventConsumer != null) {
-      GlobalEventQueue.globalEventStream.listen((globalEvent) =>
-          globalEventConsumer.processGlobalEvent(globalEvent, triggerEvent));
+      _globalEventSubscription = GlobalEventQueue.globalEventStream.listen(
+          (globalEvent) =>
+              globalEventConsumer.processGlobalEvent(globalEvent, triggerEvent));
     }
   }
 
   Stream<T> get stream => _stateStream.stream;
 
   void triggerEvent(Event<T> event) {
+    if (_isDisposed) {
+      assert(() {
+        debugPrint(
+            'triggerEvent called on disposed ModelController<$T>; ignoring ${event.runtimeType}');
+        return true;
+      }());
+      return;
+    }
     assert(() {
       debugPrint("Triggering event: ${event.runtimeType}");
       return true;
@@ -57,11 +68,15 @@ class ModelController<T extends Object> {
   }
 
   void notifyListeners() {
+    if (_isDisposed) return;
     _stateStream.sink.add(_model);
   }
 
   @mustCallSuper
   void dispose() {
+    if (_isDisposed) return;
+    _isDisposed = true;
+    _globalEventSubscription?.cancel();
     _stateStream.dispose();
     _events.dispose();
   }
