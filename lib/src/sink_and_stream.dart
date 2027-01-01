@@ -8,8 +8,8 @@ class BroadcastStream<T> {
   Stream<T> get stream => _streamController.stream;
 
   void dispose() {
-    sink.close();
-    stream.drain();
+    if (_streamController.isClosed) return;
+    _streamController.close();
   }
 }
 

@@ -41,8 +41,9 @@ class ModelProvider<T extends Object> extends StatefulWidget {
         _autoDispose = true;
 
   /// Constructs a provider using an existing [controller].
-  /// In this mode, autoDispose is disabled, and you must dispose the controller
-  /// yourself when it's no longer needed.
+  /// The caller owns the controller's lifecycle and must call [ModelController.dispose]
+  /// when it is no longer needed. The provider will trigger [unmountEvents] on
+  /// unmount but will **not** dispose the controller.
   ///
   /// [mountEvents] are triggered when the widget mounts ([State.initState]).
   /// [unmountEvents] are triggered when the widget unmounts ([State.dispose]).
