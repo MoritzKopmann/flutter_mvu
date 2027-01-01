@@ -1,53 +1,64 @@
-# flutter_mvu 🚀🎉
+# flutter_mvu
 
-A minimal Elm-inspired Model-View-Update (MVU) state management library for Flutter. Predictable, testable, and boilerplate-free! 😎✨
+[![pub package](https://img.shields.io/pub/v/flutter_mvu.svg)](https://pub.dev/packages/flutter_mvu)
+[![CI](https://github.com/MoritzKopmann/flutter_mvu/actions/workflows/ci.yml/badge.svg)](https://github.com/MoritzKopmann/flutter_mvu/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
----
+A minimal, Elm-inspired Model-View-Update (MVU) state management library for Flutter. State changes are expressed as events, flow in one direction, and are easy to test. The library has no dependencies besides Flutter and requires no code generation.
 
-## 📦 Installation 🔧
+## Contents
 
-1. **Add to `pubspec.yaml`**:
+- [Installation](#installation)
+- [Concept overview](#concept-overview)
+- [API summary](#api-summary)
+- [Examples](#examples)
+- [Testing](#testing)
+- [License](#license)
+
+## Installation
+
+1. Add the package to your `pubspec.yaml`:
    ```yaml
    dependencies:
      flutter:
        sdk: flutter
-     flutter_mvu: ^1.0.3
+     flutter_mvu: ^1.2.0
    ```
-2. **Fetch packages**:
+2. Fetch packages:
    ```bash
    flutter pub get
    ```
-3. **Import** into your Dart files:
+3. Import it in your Dart files:
    ```dart
    import 'package:flutter_mvu/flutter_mvu.dart';
    ```
 
-> **Compatibility**: Supports Dart ≥2.17 and Flutter ≥3.0 with full null-safety.
+**Compatibility:** Dart ≥ 2.17 and Flutter ≥ 3.0, null-safe.
 
----
+## Concept overview
 
-## 💡 Concept Overview
+MVU is built on four ideas:
 
-At the heart of **MVU** are four simple ideas:
+1. **Model**: your state. Any plain Dart object that holds data; no base class or mixin is required.
+2. **Event**: a message describing what happened (a tap, a finished request, ...).
+3. **Update**: the `updateModel` method of your `Event<T>` implementation, where you define how the model changes in response to the event.
+4. **View**: a Flutter widget tree that renders the current model and emits events through the provided `triggerEvent` callback.
 
-1. **Model**: Your app's state – any plain Dart object holding data; **no base class or mixin required**.
-2. **Event**: A message describing _what happened_ (user tap, data fetched, etc.).
-3. **Update**: The `updateModel` method inside your `Event<T>` implementation—where you define how the `Model` changes in response to the `Event`.
-4. **View**: A Flutter widget that renders the current `Model` and _emits_ `Event<T>` events via the provided `triggerEvent` callback.
+Data flows in one direction:
 
-Unidirectional flow:
 ```
-User Interaction ➡️ Event ➡️ updateModel ➡️ Model Updated ➡️ View Rebuild ➡️ ...
+User interaction -> Event -> updateModel -> Model updated -> View rebuild -> ...
 ```
 
-This clear flow ensures that all state changes are predictable, easy to trace, and simple to test. 🛤️🔍
+Because every state change goes through an event, changes are predictable, easy to trace, and simple to test.
 
----
+## API summary
 
-## 📝 API Summary 📋
+The package exports `ModelController`, `Event`, `GlobalEvent`, `GlobalEventConsumer`, `StateView` and the widget `ModelProvider`.
 
-### 🔸 ModelController<T>
-Manages a model instance, processes events, emits states, and optionally dispatches initial events.
+### ModelController<T>
+
+Holds a model instance, processes events, and notifies listeners after each event.
 
 ```dart
 class ModelController<T extends Object> {
@@ -66,52 +77,50 @@ class ModelController<T extends Object> {
 }
 ```
 
-- **Constructor**:
-  - `ModelController(model)` — no initial events.
-  - `ModelController(model, initialEvents: [...])` — enqueues those right after initialization.
-  - `ModelController(model, globalEventConsumer: myConsumer)` — wires up a `GlobalEventConsumer` to react to global events.
+- **Constructor**
+  - `ModelController(model)`: no initial events.
+  - `ModelController(model, initialEvents: [...])`: enqueues the given events right after initialization.
+  - `ModelController(model, globalEventConsumer: myConsumer)`: wires up a `GlobalEventConsumer` that reacts to global events.
+- **Properties**
+  - `model`: the model instance managed by this controller.
+  - `stream`: a broadcast stream that emits the model after every processed event.
+- **Methods**
+  - `triggerEvent(event)`: enqueues an `Event<T>`. Events are processed asynchronously, in the order they were triggered.
+  - `notifyListeners()`: manually emits the current model into `stream`.
+  - `dispose()`: closes the internal streams and frees resources.
 
-- **Properties**:
-  - `model`: the current state instance.
-  - `stream`: a broadcast stream of state snapshots.
+The model is mutated in place by events; `stream` emits the same instance again rather than a copy.
 
-- **Methods**:
-  - `triggerEvent(event)`: enqueue an `Event<T>` for processing within the module.
-  - `notifyListeners()`: manually emit the current model into `stream`.
-  - `dispose()`: close all internal streams and free resources.
+### Event<T>
 
----
-
-### 🔸 Event<T>
-Defines how to update the `Model` when something happens.
+Defines how the model is updated when something happens.
 
 ```dart
 abstract class Event<T> {
   void updateModel(
     T model,
-    void Function(Event<T>) triggerEvent,
-    void Function(GlobalEvent) triggerGlobalEvent,
+    Function(Event<T> event) triggerEvent,
+    Function(GlobalEvent globalEvent) triggerGlobalEvent,
   );
 }
 ```
 
-- Implement `Event<T>` and override `updateModel` to update the model.
-- Use `triggerEvent` to chain further events within your module.
-- Use `triggerGlobalEvent` to trigger events readable by every module.
-- Add attributes to the Event, which are being set by the constructor, to create parameterized events 
+- Implement `Event<T>` and override `updateModel` to change the model. `updateModel` itself must be synchronous.
+- Use `triggerEvent` to chain further events within the same controller, for example from the callback of an asynchronous operation (see [Async events](#5-async-events)).
+- Use `triggerGlobalEvent` to send a `GlobalEvent` to other controllers.
+- Give the event fields that are set through its constructor to create parameterized events.
 
----
+### GlobalEvent and GlobalEventConsumer<T>
 
-### 🔸 GlobalEvent
-Type for events that are communicated to every module
+A `GlobalEvent` is a message that is delivered to every controller that registered a `GlobalEventConsumer`. Use it for communication between otherwise independent modules.
 
 ```dart
 abstract class GlobalEvent {}
 ```
 
-Emit via `triggerGlobalEvent(...)` inside `updateModel`.
+Emit one by calling `triggerGlobalEvent(...)` inside `updateModel`.
 
-To consume implement the abstract class
+To react to global events, implement `GlobalEventConsumer<T>` and pass it to the `ModelController` (or to `ModelProvider`) as `globalEventConsumer`:
 
 ```dart
 abstract class GlobalEventConsumer<T> {
@@ -120,79 +129,80 @@ abstract class GlobalEventConsumer<T> {
 }
 ```
 
-and pass it to the ModelController.
+The consumer translates a global event into regular events for its own model by calling `triggerEvent`. See [Global events](#6-global-events) for a complete example.
 
+### StateView<T>
 
----
-
-### 🔸 StateView<T>
-Defines how to render UI for a given state.
+Defines how the UI is rendered for a given state.
 
 ```dart
 abstract class StateView<T> {
   Widget view(
     BuildContext context,
     T currentState,
-    void Function(Event<T>) triggerEvent,
+    Function(Event<T> event) triggerEvent,
   );
 }
 ```
 
-- Build pure functions: no internal state, just `context`, `state`, `triggerEvent`.
+A view should be a pure function of `context`, `currentState` and `triggerEvent`, without internal state.
 
----
+### ModelProvider<T>
 
-### 🔸 ModelProvider<T>
-A `StatefulWidget` that binds a `ModelController<T>` to a `StateView<T>`.
+A `StatefulWidget` that binds a `ModelController<T>` to a `StateView<T>` and rebuilds the view whenever the controller emits.
 
 - **Auto-managed** constructor:
   ```dart
   ModelProvider(
-    MyModel(),            // your raw model
-    stateView: MyView(),  // your StateView implementation
-    initialEvents: [],    // optional events triggered after model initialization (controller lifecycle)
-    mountEvents: [],      // optional events triggered when the widget mounts (initState)
-    unmountEvents: [],    // optional events triggered when the widget unmounts (dispose)
+    MyModel(),                // your model
+    stateView: MyView(),      // your StateView implementation
+    initialEvents: [],        // optional: triggered once, when the controller is created
+    mountEvents: [],          // optional: triggered when the widget mounts (initState)
+    unmountEvents: [],        // optional: triggered when the widget unmounts (dispose)
+    globalEventConsumer: null, // optional: reacts to global events
   )
   ```
-  • Creates its own `ModelController` and **auto-disposes** it.
-  • `mountEvents` / `unmountEvents` are tied to the **view** lifecycle, while `initialEvents` is tied to the **controller** lifecycle.
+  - Creates its own `ModelController` and disposes it automatically when the widget is removed.
+  - `mountEvents` and `unmountEvents` are tied to the **view** lifecycle, while `initialEvents` is tied to the **controller** lifecycle.
 
 - **Self-managed** constructor:
   ```dart
   ModelProvider.controller(
-    myController,        // existing ModelController
+    myController,        // an existing ModelController
     stateView: MyView(),
-    mountEvents: [],     // optional events triggered when the widget mounts
-    unmountEvents: [],   // optional events triggered when the widget unmounts
+    mountEvents: [],     // optional: triggered when the widget mounts
+    unmountEvents: [],   // optional: triggered when the widget unmounts
   )
   ```
-  • Uses your controller and **does not dispose** it; you manage lifecycle.
-  • Useful when a controller outlives the widget — `mountEvents` / `unmountEvents` then fire on every (un)mount, independently of `initialEvents` which only ran once at controller construction.
+  - Uses your controller and does **not** dispose it; you manage its lifecycle.
+  - Useful when a controller outlives the widget. `mountEvents` and `unmountEvents` then fire on every mount and unmount, independently of `initialEvents`, which ran only once when the controller was constructed.
 
-⚠️ **For self-managed controllers, remember to call `controller.dispose()` when you’re done to avoid memory leaks.**
+> **Note:** For self-managed controllers, call `controller.dispose()` when you are done to avoid memory leaks.
 
----
+## Examples
 
-## 🚀 Examples
+A runnable version of the counter lives in [`example/`](example/lib/main.dart).
 
-### 1️⃣ Counter Example (Auto-managed)
+### 1. Counter (auto-managed)
 
 ```dart
-// 1️⃣ Define the Model
+import 'package:flutter/material.dart';
+import 'package:flutter_mvu/flutter_mvu.dart';
+
+// 1. Define the model
 class CounterModel {
   int count = 0;
 }
 
-// 2️⃣ Define an Event
+// 2. Define an event
 class IncrementEvent implements Event<CounterModel> {
   @override
-  void updateModel(CounterModel model, triggerEvent, _) {
+  void updateModel(CounterModel model, triggerEvent, triggerGlobalEvent) {
     model.count++;
   }
 }
 
-// 3️⃣ Define the View
+// 3. Define the view
 class CounterView extends StateView<CounterModel> {
   @override
   Widget view(BuildContext context, CounterModel state, triggerEvent) {
@@ -203,7 +213,7 @@ class CounterView extends StateView<CounterModel> {
           Text('Count: ${state.count}', style: TextStyle(fontSize: 32)),
           ElevatedButton(
             onPressed: () => triggerEvent(IncrementEvent()),
-            child: Text('Increment ➕'),
+            child: Text('Increment'),
           ),
         ],
       ),
@@ -211,7 +221,7 @@ class CounterView extends StateView<CounterModel> {
   }
 }
 
-// 4️⃣ Wire up in main()
+// 4. Wire it up in main()
 void main() {
   runApp(MaterialApp(
     home: Scaffold(
@@ -225,12 +235,10 @@ void main() {
 }
 ```
 
----
-
-### 2️⃣ Counter Example (Self-managed)
+### 2. Counter (self-managed)
 
 ```dart
-// Reuse CounterModel, IncrementEvent, CounterView from above
+// Reuses CounterModel, IncrementEvent and CounterView from above
 
 void main() {
   final counterController = ModelController(CounterModel());
@@ -245,12 +253,9 @@ void main() {
     ),
   ));
 }
-
 ```
 
----
-
-### 3️⃣ Counter (Initial Events)
+### 3. Initial events
 
 ```dart
 final provider = ModelProvider(
@@ -260,42 +265,40 @@ final provider = ModelProvider(
 );
 ```
 
-Immediately, the counter starts at 2!
+Both events are processed right after the controller is created, so the counter shows 2.
 
----
-
-### 4️⃣ Mount / Unmount Events 🌱🍂
+### 4. Mount and unmount events
 
 ```dart
 final provider = ModelProvider(
   CounterModel(),
   stateView: CounterView(),
-  mountEvents: [LogViewOpenedEvent()],   // fires in initState
-  unmountEvents: [PersistStateEvent()],  // fires in dispose
+  mountEvents: [LogViewOpenedEvent()],   // triggered in initState
+  unmountEvents: [PersistStateEvent()],  // triggered in dispose
 );
 ```
 
-Use these to hook into the **view's** lifecycle — e.g. log analytics on open, persist state on close.
+`LogViewOpenedEvent` and `PersistStateEvent` stand for your own `Event<CounterModel>` implementations. Use these hooks for the **view's** lifecycle, for example to log analytics when a screen opens or to persist state when it closes.
 
----
+### 5. Async events
 
-### 5️⃣ Async Event Pattern ⏳
+`updateModel` is synchronous. To handle asynchronous work, start it inside `updateModel` and trigger a follow-up event when it completes:
 
 ```dart
-// 1️⃣ Model with loading/error state
+// 1. Model with loading and error state
 class DataModel {
   bool isLoading = false;
   List<String>? items;
   String? error;
 }
 
-// 2️⃣ Define result events
+// 2. Result events
 class DataLoadedEvent implements Event<DataModel> {
   final List<String> items;
   DataLoadedEvent(this.items);
 
   @override
-  void updateModel(DataModel model, _, __) {
+  void updateModel(DataModel model, triggerEvent, triggerGlobalEvent) {
     model.items = items;
     model.isLoading = false;
   }
@@ -306,38 +309,75 @@ class DataLoadFailedEvent implements Event<DataModel> {
   DataLoadFailedEvent(this.message);
 
   @override
-  void updateModel(DataModel model, _, __) {
+  void updateModel(DataModel model, triggerEvent, triggerGlobalEvent) {
     model.error = message;
     model.isLoading = false;
   }
 }
 
-// 3️⃣ Async fetch event
+// 3. Event that starts the asynchronous fetch
 class FetchDataEvent implements Event<DataModel> {
   @override
-  void updateModel(DataModel model, triggerEvent, _) {
+  void updateModel(DataModel model, triggerEvent, triggerGlobalEvent) {
     model.isLoading = true;
 
-    fetchRemoteItems()
-      .then((items) => triggerEvent(DataLoadedEvent(items)))
-      .catchError((err) => triggerEvent(DataLoadFailedEvent(err.toString())));
+    fetchRemoteItems() // your own Future<List<String>> function
+        .then((items) => triggerEvent(DataLoadedEvent(items)))
+        .catchError((err) => triggerEvent(DataLoadFailedEvent(err.toString())));
   }
 }
 ```
 
----
-
----
-
-## 🧪 Testing
-
-Use the companion package **[flutter_mvu_test](https://pub.dev/packages/flutter_mvu_test)** to unit-test your models and events. It provides `TestModelController`, which lets you dispatch events and `await` the resulting state in a single line:
+### 6. Global events
 
 ```dart
+// Reuses CounterModel from above
+
+// 1. A global event that any module can emit
+class CountReset extends GlobalEvent {}
+
+// 2. An event of some module that emits it
+class ResetEverythingEvent implements Event<SettingsModel> {
+  @override
+  void updateModel(SettingsModel model, triggerEvent, triggerGlobalEvent) {
+    triggerGlobalEvent(CountReset());
+  }
+}
+
+// 3. The counter module reacts by translating it into its own event
+class ResetCountEvent implements Event<CounterModel> {
+  @override
+  void updateModel(CounterModel model, triggerEvent, triggerGlobalEvent) {
+    model.count = 0;
+  }
+}
+
+class CounterConsumer implements GlobalEventConsumer<CounterModel> {
+  @override
+  void processGlobalEvent(GlobalEvent globalEvent, triggerEvent) {
+    if (globalEvent is CountReset) triggerEvent(ResetCountEvent());
+  }
+}
+
+// 4. Register the consumer
+final provider = ModelProvider(
+  CounterModel(),
+  stateView: CounterView(),
+  globalEventConsumer: CounterConsumer(),
+);
+```
+
+`SettingsModel` stands for the model of any other module in your app.
+
+## Testing
+
+Use the companion package [flutter_mvu_test](https://pub.dev/packages/flutter_mvu_test) to unit-test your models and events. It provides `TestModelController`, which lets you dispatch an event and `await` the resulting state:
+
+```yaml
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_mvu_test: ^1.0.2
+  flutter_mvu_test: ^1.1.0
 ```
 
 ```dart
@@ -350,6 +390,6 @@ test('increment updates count', () async {
 });
 ```
 
----
+## License
 
-Happy MVU‑ing! 🚀🎨✨
+Released under the [MIT License](LICENSE).

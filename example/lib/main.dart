@@ -22,12 +22,12 @@ class MyApp extends StatelessWidget {
   }
 }
 
-// 1️⃣ Model
+// 1. Model
 class CounterModel {
   int count = 0;
 }
 
-// 2️⃣ Event
+// 2. Event
 class IncrementEvent implements Event<CounterModel> {
   @override
   void updateModel(CounterModel model, trigger, _) {
@@ -35,7 +35,7 @@ class IncrementEvent implements Event<CounterModel> {
   }
 }
 
-// 3️⃣ View
+// 3. View
 class CounterView extends StateView<CounterModel> {
   @override
   Widget view(
@@ -50,7 +50,7 @@ class CounterView extends StateView<CounterModel> {
           Text('Count: ${state.count}', style: TextStyle(fontSize: 32)),
           ElevatedButton(
             onPressed: () => triggerEvent(IncrementEvent()),
-            child: Text('Increment ➕'),
+            child: Text('Increment'),
           ),
         ],
       ),
